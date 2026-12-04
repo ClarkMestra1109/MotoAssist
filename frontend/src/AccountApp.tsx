@@ -825,8 +825,22 @@ export default function AccountApp() {
 
   useEffect(() => {
     if (session?.role !== "TECNICO" || screen !== "technician-dashboard") return
+    const lastOf = (panel: TecnicoPanelDto | null) =>
+      panel && panel.notifications.length > 0
+        ? panel.notifications[panel.notifications.length - 1]
+        : null
+    let lastNotification = lastOf(technicianPanel)
     const timer = window.setInterval(() => {
-      api.panelTecnico().then(setTechnicianPanel).catch(() => undefined)
+      api
+        .panelTecnico()
+        .then((panel) => {
+          // Una notificación nueva para el técnico es el aviso de cancelación del conductor.
+          const latest = lastOf(panel)
+          if (latest && latest !== lastNotification) setTechnicianMessage(latest)
+          lastNotification = latest
+          setTechnicianPanel(panel)
+        })
+        .catch(() => undefined)
     }, 2000)
     return () => window.clearInterval(timer)
   }, [session, screen])
@@ -2027,10 +2041,15 @@ export default function AccountApp() {
             {technicianMessage && (
               <Alert
                 title={
-                  technicianActiveRequest ? "En servicio" : "Estado actualizado"
+                  technicianActiveRequest
+                    ? "En servicio"
+                    : technicianMessage.includes("canceló")
+                      ? "Solicitud cancelada"
+                      : "Estado actualizado"
                 }
                 tone={
-                  technicianMessage.includes("rechazada")
+                  technicianMessage.includes("rechazada") ||
+                  technicianMessage.includes("canceló")
                     ? "warning"
                     : "success"
                 }
