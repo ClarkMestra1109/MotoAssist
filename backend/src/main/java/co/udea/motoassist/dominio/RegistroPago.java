@@ -48,5 +48,6 @@ public class RegistroPago {
 
     public Long getId() { return id; }
     public boolean isAprobado() { return aprobado; }
+    public String getUltimosCuatro() { return ultimosCuatro; }
     public String getReferencia() { return referencia; }
 }

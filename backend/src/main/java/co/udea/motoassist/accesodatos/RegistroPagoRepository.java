@@ -6,5 +6,5 @@ import java.util.*;
 import java.time.*;
 
 public interface RegistroPagoRepository extends JpaRepository<RegistroPago, Long> {
-
+    Optional<RegistroPago> findFirstByUsuarioAndAprobadoTrueOrderByIdDesc(Usuario usuario);
 }

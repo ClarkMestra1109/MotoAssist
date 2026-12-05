@@ -572,6 +572,10 @@ export default function AccountApp() {
   const [lockedFeature, setLockedFeature] = useState<FeatureId | null>(null)
   const [changeTarget, setChangeTarget] = useState<PlanId | null>(null)
   const [showCancelModal, setShowCancelModal] = useState(false)
+  const [planChangeNotice, setPlanChangeNotice] = useState<{
+    tone: "success" | "warning"
+    text: string
+  } | null>(null)
   const [selectedFailure, setSelectedFailure] = useState("")
   const [locationAvailable, setLocationAvailable] = useState(true)
   const [manualLocation, setManualLocation] = useState("")
@@ -647,6 +651,11 @@ export default function AccountApp() {
   const activePlan = PLANS.find((plan) => plan.id === activePlanId) ?? null
   const selectedPlan =
     PLANS.find((plan) => plan.id === selectedPlanId) ?? PLANS[1]
+  const changeTargetPlan = PLANS.find((plan) => plan.id === changeTarget) ?? null
+  const changeCharge =
+    changeTargetPlan && activePlan
+      ? Math.max(0, changeTargetPlan.price - activePlan.price)
+      : 0
   const isAuthenticated = Boolean(currentUser)
   const renewalDate = currentUser?.renewalDate || "—"
   const usedAssistances = currentUser?.usedAssistances ?? 0
@@ -812,6 +821,10 @@ export default function AccountApp() {
     activeRequest?.etaMinutes,
     activeRequest?.searchStage,
   ])
+
+  useEffect(() => {
+    if (screen !== "subscription") setPlanChangeNotice(null)
+  }, [screen])
 
   // --- Actualización periódica (reemplaza los temporizadores simulados del prototipo) ---
   useEffect(() => {
@@ -1337,13 +1350,21 @@ export default function AccountApp() {
 
   async function confirmPlanChange() {
     const target = changeTarget
+    const targetName = changeTargetPlan?.name ?? ""
+    const charge = changeCharge
     setChangeTarget(null)
     if (!target) return
     try {
       setAccount(await api.cambiarPlan(target))
-      setFlashMessage(`Plan actualizado a ${PLANS.find((plan) => plan.id === target)?.name ?? ""}.`)
+      setPlanChangeNotice({
+        tone: "success",
+        text:
+          charge > 0
+            ? `Pago aprobado. Se cobraron ${formatCop(charge)} y tu plan ahora es ${targetName}.`
+            : `Plan actualizado a ${targetName}.`,
+      })
     } catch (error) {
-      setFlashMessage(describeError(error))
+      setPlanChangeNotice({ tone: "warning", text: describeError(error) })
     }
     setScreen("subscription")
   }
@@ -3530,6 +3551,19 @@ export default function AccountApp() {
               title="Mi suscripción"
               description="Consulta tu cobertura, fecha de renovación y opciones del plan."
             />
+            {planChangeNotice && (
+              <Alert
+                title={
+                  planChangeNotice.tone === "success"
+                    ? "Cambio de plan"
+                    : "No se cambió el plan"
+                }
+                tone={planChangeNotice.tone}
+                className="mb-4"
+              >
+                {planChangeNotice.text}
+              </Alert>
+            )}
             {activePlan ? (
               <>
                 <Card className="border-alert/40">
@@ -4157,7 +4191,9 @@ export default function AccountApp() {
                 void confirmPlanChange()
               }}
             >
-              Confirmar cambio
+              {changeCharge > 0
+                ? `Confirmar y pagar ${formatCop(changeCharge)}`
+                : "Confirmar cambio"}
             </Button>
           </>
         }
@@ -4165,6 +4201,26 @@ export default function AccountApp() {
         Cambiarás del plan {activePlan?.name} al plan{" "}
         {PLANS.find((plan) => plan.id === changeTarget)?.name}. La nueva
         cobertura se activará de inmediato.
+        {changeCharge > 0 && activePlan && changeTargetPlan && (
+          <div className="mt-4 rounded-xl bg-ground p-4 text-sm">
+            <p>
+              Plan actual: <strong>{activePlan.name}</strong> (
+              {formatCop(activePlan.price)})
+            </p>
+            <p className="mt-1">
+              Nuevo plan: <strong>{changeTargetPlan.name}</strong> (
+              {formatCop(changeTargetPlan.price)})
+            </p>
+            <p className="mt-3 font-semibold text-alert">
+              Pago adicional: {formatCop(changeCharge)}
+            </p>
+            <p className="mt-2 text-xs text-muted">
+              Pagarás únicamente la diferencia entre ambos planes, sin
+              prorrateo por días. El cobro se realizará al confirmar el
+              cambio.
+            </p>
+          </div>
+        )}
       </Modal>
 
       <Modal

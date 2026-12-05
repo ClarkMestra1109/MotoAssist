@@ -77,7 +77,10 @@ public class SuscripcionService {
         return true;
     }
 
-    /** HU-04: el cambio aplica de inmediato. */
+    /**
+     * HU-04: el cambio aplica de inmediato. Si el plan nuevo es mas caro se cobra la diferencia entre los precios
+     * mensuales (sin prorrateo por dias) y el plan solo cambia si el pago es aprobado. Bajar de plan no cobra nada.
+     */
     public void cambiarPlan(Usuario usuario, String codigoPlan) {
         Suscripcion suscripcion = vigente(usuario).orElseThrow(() ->
                 new ReglaNegocioException(409, "No tienes una suscripción vigente."));
@@ -85,6 +88,13 @@ public class SuscripcionService {
                 .orElseThrow(() -> new ReglaNegocioException(404, "El plan seleccionado no existe."));
         if (!nuevo.permiteVehiculos((int) vehiculoRepository.countByUsuario(usuario))) {
             throw new ReglaNegocioException(409, "Tienes más vehículos registrados de los que permite el plan " + nuevo.getNombre() + ".");
+        }
+        BigDecimal diferencia = nuevo.getPrecioMensual().subtract(suscripcion.getPlan().getPrecioMensual());
+        if (diferencia.signum() > 0) {
+            String concepto = "Cambio de plan " + suscripcion.getPlan().getNombre() + " a " + nuevo.getNombre();
+            if (!pagoService.procesarCobroAdicional(usuario, concepto, diferencia)) {
+                throw new ReglaNegocioException(402, "El pago adicional fue rechazado. Tu plan actual se mantiene.");
+            }
         }
         suscripcion.cambiarPlan(nuevo);
     }
